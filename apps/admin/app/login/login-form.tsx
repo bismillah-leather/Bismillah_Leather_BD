@@ -3,6 +3,7 @@
 import { Button, Input } from "@bismillah/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PasswordField } from "@/components/password-field";
 
 export function LoginForm({ defaultEmail = "" }: { defaultEmail?: string }) {
   const router = useRouter();
@@ -55,8 +56,7 @@ export function LoginForm({ defaultEmail = "" }: { defaultEmail?: string }) {
         <span className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
           Password
         </span>
-        <Input
-          type="password"
+        <PasswordField
           autoComplete="current-password"
           required
           value={password}

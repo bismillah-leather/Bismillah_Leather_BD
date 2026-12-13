@@ -3,6 +3,7 @@
 import { Button, Input } from "@bismillah/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PasswordField } from "@/components/password-field";
 
 const ROLES = [
   { value: "staff", label: "Staff" },
@@ -134,8 +135,7 @@ export function RegisterForm({
           <span className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
             Password
           </span>
-          <Input
-            type="password"
+          <PasswordField
             required
             autoComplete="new-password"
             value={password}
@@ -148,8 +148,7 @@ export function RegisterForm({
           <span className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
             Confirm
           </span>
-          <Input
-            type="password"
+          <PasswordField
             required
             autoComplete="new-password"
             value={confirm}
@@ -165,8 +164,7 @@ export function RegisterForm({
           <span className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
             Master key
           </span>
-          <Input
-            type="password"
+          <PasswordField
             required
             autoComplete="off"
             value={masterKey}
