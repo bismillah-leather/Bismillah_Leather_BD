@@ -1,9 +1,10 @@
 "use client";
 
-import { colorSwatch, formatPaisa, type ProductView } from "@bismillah/shared";
+import { formatPaisa, type ProductView } from "@bismillah/shared";
 import { Heart, ShoppingBag, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { addToCart, buyNow, type CartSnapshot } from "@/lib/cart";
+import { ColorSwatches } from "./color-swatches";
 import { PaymentStrip } from "./payment-strip";
 import { StarRating } from "./star-rating";
 import { StockUrgency } from "./stock-urgency";
@@ -95,37 +96,18 @@ export function ProductBuy({
       </div>
 
       <div className="mt-6">
-        <p className="text-[11px] tracking-[0.2em] text-neutral-500 uppercase">Colour · {color}</p>
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {(colorOptions.length ? colorOptions : product.colors.map((name) => ({
-            name,
-            inStock: product.inStock,
-            stockQty: product.stockQty,
-            images: [product.image],
-          }))).map((option) => {
-            const active = option.name === color;
-            return (
-              <button
-                key={option.name}
-                type="button"
-                onClick={() => onColorChange(option.name)}
-                className={`inline-flex h-11 items-center gap-2 border px-3 text-sm transition ${
-                  active
-                    ? "border-neutral-950 bg-neutral-950 text-white"
-                    : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-950"
-                } ${option.inStock ? "" : "opacity-50"}`}
-                aria-pressed={active}
-              >
-                <span
-                  aria-hidden
-                  className={`size-4 rounded-full ring-1 ${active ? "ring-white/40" : "ring-black/20"}`}
-                  style={{ background: colorSwatch(option.name) }}
-                />
-                {option.name}
-              </button>
-            );
-          })}
-        </div>
+        <ColorSwatches
+          value={color}
+          onChange={onColorChange}
+          options={
+            colorOptions.length
+              ? colorOptions
+              : product.colors.map((name) => ({
+                  name,
+                  inStock: product.inStock,
+                }))
+          }
+        />
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">

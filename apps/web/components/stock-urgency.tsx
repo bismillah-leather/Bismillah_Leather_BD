@@ -2,11 +2,21 @@
 
 import { LiveViewers } from "./live-viewers";
 
-export function StockUrgency({ slug, stockQty, inStock }: { slug: string; stockQty: number; inStock: boolean }) {
+export function StockUrgency({
+  slug,
+  stockQty,
+  inStock,
+}: {
+  slug: string;
+  stockQty: number;
+  inStock: boolean;
+}) {
   if (!inStock || stockQty <= 0) {
     return (
       <div className="mt-6">
-        <p className="text-[13px] font-bold tracking-wide text-black uppercase">Sold out.</p>
+        <p className="text-[13px] font-bold tracking-wide text-black uppercase">
+          Sold out.
+        </p>
       </div>
     );
   }

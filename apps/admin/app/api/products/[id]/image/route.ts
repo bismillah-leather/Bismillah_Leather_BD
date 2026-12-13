@@ -2,7 +2,7 @@ import { getPrisma } from "@bismillah/db";
 import { getActiveAdmin } from "@/lib/admin-auth";
 import { requestStoreOrigin } from "@/lib/media-url";
 import { noStoreJson } from "@/lib/no-store";
-import { resolveVariantIdForColor } from "@/lib/product-colors";
+import { ensureColorVariant, resolveVariantIdForColor } from "@/lib/product-colors";
 import { imageExtension, storeUploadedImage } from "@/lib/store-upload";
 import { forgetAdminLists } from "@/lib/ttl-cache";
 
@@ -99,7 +99,7 @@ export async function POST(
   let variantId =
     typeof variantField === "string" && variantField.trim() ? variantField.trim() : null;
   if (!variantId && color) {
-    variantId = await resolveVariantIdForColor(prisma, id, color);
+    variantId = await ensureColorVariant(prisma, id, color);
   }
   if (variantId) {
     const belongs = await prisma.productVariant.findFirst({
@@ -219,8 +219,8 @@ export async function PATCH(
   if (typeof body.variantId === "string" && body.variantId.trim()) {
     variantId = body.variantId.trim();
   } else if (typeof body.color === "string" && body.color.trim()) {
-    variantId = await resolveVariantIdForColor(prisma, id, body.color);
-    if (!variantId) return noStoreJson({ error: "Save that colour on the product first." }, 400);
+    variantId = await ensureColorVariant(prisma, id, body.color);
+    if (!variantId) return noStoreJson({ error: "Could not attach that colour." }, 400);
   }
 
   if (variantId) {

@@ -1,9 +1,10 @@
 "use client";
 
-import { colorSwatch, formatPaisa, galleryFor, type ShowcaseProduct } from "@bismillah/shared";
+import { formatPaisa, galleryFor, type ShowcaseProduct } from "@bismillah/shared";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { ColorSwatches } from "./color-swatches";
 import { ProductCardActions } from "./product-card-actions";
 import { ProductShotBadges } from "./product-shot-badges";
 
@@ -16,25 +17,29 @@ export function ProductCard({ product }: { product: ShowcaseProduct }) {
   const [hover, setHover] = useState(false);
   const [face, setFace] = useState(0);
   const price = product.salePaisa ?? product.pricePaisa;
-  const color =
+  const [color, setColor] = useState(
     product.colorOptions?.find((option) => option.inStock)?.name ??
-    product.colors[0] ??
-    "Black";
+      product.colors[0] ??
+      "Black",
+  );
+  const colorShot =
+    product.colorOptions?.find((option) => option.name === color)?.images[0] ?? null;
+  const shown = colorShot ? [colorShot, ...faces.filter((src) => src !== colorShot)] : faces;
 
   useEffect(() => {
-    if (!hover || faces.length < 2) return;
+    if (!hover || shown.length < 2) return;
     const timer = window.setInterval(() => {
-      setFace((value) => (value + 1) % faces.length);
+      setFace((value) => (value + 1) % shown.length);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [faces.length, hover]);
+  }, [hover, shown.length]);
 
   return (
     <article
       className="group relative flex h-full flex-col"
       onMouseEnter={() => {
         setHover(true);
-        setFace(faces.length > 1 ? 1 : 0);
+        setFace(shown.length > 1 ? 1 : 0);
       }}
       onMouseLeave={() => {
         setHover(false);
@@ -45,7 +50,7 @@ export function ProductCard({ product }: { product: ShowcaseProduct }) {
         href={`/product/${product.slug}`}
         className="relative block aspect-[3/4] overflow-hidden bg-secondary"
       >
-        {faces.map((src, faceIndex) => (
+        {shown.map((src, faceIndex) => (
           <Image
             key={`${product.slug}-${src}-${faceIndex}`}
             src={src}
@@ -71,9 +76,9 @@ export function ProductCard({ product }: { product: ShowcaseProduct }) {
           ) : null}
         </div>
 
-        {faces.length > 1 ? (
+        {shown.length > 1 ? (
           <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1 opacity-0 transition group-hover:opacity-100">
-            {faces.map((_, faceIndex) => (
+            {shown.map((_, faceIndex) => (
               <span
                 key={faceIndex}
                 className={`h-1 rounded-full bg-white transition-all ${
@@ -92,18 +97,21 @@ export function ProductCard({ product }: { product: ShowcaseProduct }) {
             {product.name}
           </h3>
         </Link>
-        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] tracking-[0.1em] text-muted-foreground uppercase">
-          {product.colors.map((name) => (
-            <span key={name} className="inline-flex items-center gap-1">
-              <span
-                aria-hidden
-                className="size-2 rounded-full ring-1 ring-black/15"
-                style={{ background: colorSwatch(name) }}
-              />
-              {name}
-            </span>
-          ))}
-        </p>
+        <div className="mt-1.5">
+          <ColorSwatches
+            size="sm"
+            value={color}
+            onChange={(name) => {
+              setColor(name);
+              setFace(0);
+            }}
+            options={
+              product.colorOptions?.length
+                ? product.colorOptions
+                : product.colors.map((name) => ({ name }))
+            }
+          />
+        </div>
         <p className="mt-1.5 text-[13px] sm:text-sm">
           <span className="font-medium">{formatPaisa(price)}</span>
           {product.salePaisa ? (

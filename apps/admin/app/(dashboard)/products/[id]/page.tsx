@@ -182,6 +182,12 @@ export default async function ProductDetailPage({
               salePriceTaka: variant?.salePrice != null ? String(Number(variant.salePrice) / 100) : "",
               stock: totalStock,
               colors,
+              colorPhotos: Object.fromEntries(
+                PRODUCT_COLORS.flatMap((color) => {
+                  const shot = gallery.find((item) => item.color === color.name);
+                  return shot ? [[color.name, shot.src]] : [];
+                }),
+              ),
               hasColorVariants,
               isFeatured: product.isFeatured,
             }}
@@ -194,7 +200,11 @@ export default async function ProductDetailPage({
         key={`${product.id}-gallery`}
         productId={product.id}
         productName={product.name}
-        colors={savedColors.map((row) => row.name)}
+        colors={
+          savedColors.length
+            ? savedColors.map((row) => row.name)
+            : PRODUCT_COLORS.map((row) => row.name)
+        }
         initial={gallery}
       />
 

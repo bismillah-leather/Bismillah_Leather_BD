@@ -1,6 +1,6 @@
 "use client";
 
-import { colorSwatch } from "@bismillah/shared";
+import { PRODUCT_COLORS, colorSwatch } from "@bismillah/shared";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { postAdminImage } from "@/lib/admin-image";
@@ -8,6 +8,7 @@ import { postAdminImage } from "@/lib/admin-image";
 type GalleryImage = { id: string; src: string; color: string | null };
 
 const ALL = "__all__";
+const PALETTE = PRODUCT_COLORS.map((color) => color.name);
 
 export function ProductGalleryEditor({
   productId,
@@ -23,17 +24,22 @@ export function ProductGalleryEditor({
   const router = useRouter();
   const [images, setImages] = useState(initial);
   const [filter, setFilter] = useState(ALL);
+  const assignable = useMemo(() => {
+    const extra = colors.filter((name) => !PALETTE.includes(name as (typeof PALETTE)[number]));
+    return extra.length ? [...PALETTE, ...extra] : PALETTE;
+  }, [colors]);
 
   useEffect(() => {
     setImages(initial);
   }, [initial]);
 
   useEffect(() => {
-    if (filter !== ALL && filter !== "" && !colors.includes(filter)) {
+    if (filter !== ALL && filter !== "" && !assignable.includes(filter)) {
       setFilter(ALL);
     }
-  }, [colors, filter]);
+  }, [assignable, filter]);
   const [pending, setPending] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
@@ -57,7 +63,7 @@ export function ProductGalleryEditor({
         ...current,
         { id: data.mediaId || data.url, src: data.src, color: color ?? null },
       ]);
-      setOk(color ? `${color} photo added.` : "Cover photo added.");
+      setOk(color ? `${color} photo added.` : "Cover photo added. Tap a colour under it to assign.");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Photo upload failed.");
@@ -92,7 +98,7 @@ export function ProductGalleryEditor({
   }
 
   async function onAssign(mediaId: string, color: string) {
-    setPending(true);
+    setBusyId(mediaId);
     setError(null);
     setOk(null);
     try {
@@ -109,19 +115,19 @@ export function ProductGalleryEditor({
       setImages((current) =>
         current.map((item) => (item.id === mediaId ? { ...item, color: color || null } : item)),
       );
-      setOk(color ? `Moved to ${color}.` : "Now used as a shared cover photo.");
+      setOk(color ? `This photo is now ${color}.` : "This photo is shared for every colour.");
       router.refresh();
     } catch {
       setError("Network error.");
     } finally {
-      setPending(false);
+      setBusyId(null);
     }
   }
 
   const tabs = [
     { id: ALL, label: "All" },
-    { id: "", label: "Shared" },
-    ...colors.map((name) => ({ id: name, label: name })),
+    { id: "", label: "Unassigned" },
+    ...assignable.map((name) => ({ id: name, label: name })),
   ];
 
   return (
@@ -130,9 +136,8 @@ export function ProductGalleryEditor({
         <p className="text-[11px] tracking-[0.2em] text-primary uppercase">Gallery</p>
         <h2 className="font-display mt-1 text-2xl tracking-tight">Photos by colour</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {colors.length
-            ? "Shared photos stay for every colour. A colour photo is what customers see when they pick that hide. Existing photos are not replaced unless you delete or reassign them."
-            : "Existing photos stay as shared covers. Save colours on the product first, then you can assign a photo to each hide."}
+          Tap Black, Chocolate, Blue, Olive, or Mustard under a photo to mark which colour it is.
+          Unassigned photos stay as shared covers.
         </p>
       </div>
 
@@ -171,48 +176,73 @@ export function ProductGalleryEditor({
       </div>
 
       {visible.length ? (
-        <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {visible.map((image, index) => (
-            <li key={image.id} className="grid gap-2">
-              <div className="aspect-[4/5] overflow-hidden rounded-md bg-[#1c1814]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={image.src} alt="" className="size-full object-cover" />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] tracking-wide text-muted-foreground uppercase">
-                  {image.color ?? (index === 0 && filter === ALL ? "Cover" : "Shared")}
-                </span>
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => void onRemove(image.id)}
-                  className="text-[11px] tracking-wide text-destructive uppercase hover:underline disabled:opacity-50"
-                >
-                  Delete
-                </button>
-              </div>
-              {colors.length ? (
-                <select
-                  value={image.color ?? ""}
-                  disabled={pending}
-                  onChange={(e) => void onAssign(image.id, e.target.value)}
-                  className="admin-field h-9 text-xs"
-                >
-                  <option value="">Shared / all colours</option>
-                  {colors.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-            </li>
-          ))}
+        <ul className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {visible.map((image, index) => {
+            const working = pending || busyId === image.id;
+            return (
+              <li key={image.id} className="grid gap-2">
+                <div className="aspect-[4/5] overflow-hidden rounded-md bg-[#1c1814]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={image.src} alt="" className="size-full object-cover" />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] tracking-wide text-muted-foreground uppercase">
+                    {image.color ?? (index === 0 && filter === ALL ? "Cover · pick a colour" : "Not assigned")}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={working}
+                    onClick={() => void onRemove(image.id)}
+                    className="text-[11px] tracking-wide text-destructive uppercase hover:underline disabled:opacity-50"
+                  >
+                    Delete
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={working}
+                    onClick={() => void onAssign(image.id, "")}
+                    className={`h-8 rounded-md px-2 text-[10px] tracking-wide uppercase ${
+                      !image.color
+                        ? "bg-primary text-primary-foreground"
+                        : "border border-border text-muted-foreground hover:text-foreground"
+                    } disabled:opacity-50`}
+                  >
+                    Shared
+                  </button>
+                  {assignable.map((name) => {
+                    const active = image.color === name;
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        disabled={working}
+                        onClick={() => void onAssign(image.id, name)}
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[10px] tracking-wide uppercase ${
+                          active
+                            ? "bg-primary text-primary-foreground"
+                            : "border border-border text-muted-foreground hover:text-foreground"
+                        } disabled:opacity-50`}
+                      >
+                        <span
+                          aria-hidden
+                          className="size-2.5 rounded-full ring-1 ring-black/20"
+                          style={{ background: colorSwatch(name) }}
+                        />
+                        {name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="mt-5 text-sm text-muted-foreground">
           {filter && filter !== ALL
-            ? `No ${filter} photos yet. Add one below.`
+            ? `No ${filter} photos yet. Add one below, or tap ${filter} on a photo above.`
             : "No photos yet."}
         </p>
       )}

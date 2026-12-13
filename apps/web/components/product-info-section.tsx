@@ -44,7 +44,18 @@ function DetailsCard({ product }: { product: ProductView }) {
             ).join(" · ")
           }
         />
-        <SpecRow label="Stock" value={product.inStock ? "Ready to ship" : "Sold out"} />
+        <SpecRow
+          label="Stock"
+          value={
+            product.colorOptions?.length
+              ? product.colorOptions
+                  .map((row) => `${row.name} ${row.stockQty}`)
+                  .join(" · ")
+              : product.inStock
+                ? "Ready to ship"
+                : "Sold out"
+          }
+        />
       </dl>
     </div>
   );

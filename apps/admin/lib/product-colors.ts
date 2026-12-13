@@ -190,3 +190,92 @@ export async function resolveVariantIdForColor(
   });
   return variants.find((row) => colorFromVariant(row) === color)?.id ?? null;
 }
+
+/** Find or create the colour variant so a photo can be tagged without wiping other hides. */
+export async function ensureColorVariant(
+  db: Tx | Db,
+  productId: string,
+  colorRaw: string,
+) {
+  const color = normalizeProductColor(colorRaw);
+  if (!color) return null;
+
+  const existing = await resolveVariantIdForColor(db, productId, color);
+  if (existing) return existing;
+
+  let option = await db.productOption.findFirst({
+    where: { productId, name: PRODUCT_COLOR_OPTION },
+    select: { id: true },
+  });
+  if (!option) {
+    option = await db.productOption.create({
+      data: { productId, name: PRODUCT_COLOR_OPTION, sortOrder: 0 },
+      select: { id: true },
+    });
+  }
+
+  const meta = PRODUCT_COLORS.find((row) => row.name === color);
+  const sortOrder = PRODUCT_COLORS.findIndex((row) => row.name === color);
+  let value = await db.productOptionValue.findFirst({
+    where: { optionId: option.id, value: color },
+    select: { id: true },
+  });
+  if (!value) {
+    value = await db.productOptionValue.create({
+      data: { optionId: option.id, value: color, sortOrder: Math.max(0, sortOrder) },
+      select: { id: true },
+    });
+  }
+
+  const variants = await db.productVariant.findMany({
+    where: { productId },
+    orderBy: { createdAt: "asc" },
+    select: { ...variantColorSelect, price: true, salePrice: true },
+  });
+
+  const named = variants.find((row) => colorFromVariant(row) === color);
+  if (named) {
+    if (!named.isActive) {
+      await db.productVariant.update({
+        where: { id: named.id },
+        data: { isActive: true },
+      });
+    }
+    return named.id;
+  }
+
+  const unlabeled = variants.find((row) => colorFromVariant(row) == null);
+  if (unlabeled) {
+    try {
+      await db.variantOptionValue.create({
+        data: { variantId: unlabeled.id, optionValueId: value.id },
+      });
+    } catch {
+      // Already linked.
+    }
+    if (!unlabeled.isActive) {
+      await db.productVariant.update({
+        where: { id: unlabeled.id },
+        data: { isActive: true },
+      });
+    }
+    return unlabeled.id;
+  }
+
+  const seed = variants[0];
+  if (!seed) return null;
+  const sku = await uniqueSku(db, `${seed.sku.replace(/-[A-Z]{3}$/, "")}-${meta?.skuSuffix ?? "CLR"}`);
+  const created = await db.productVariant.create({
+    data: {
+      productId,
+      sku,
+      price: seed.price,
+      salePrice: seed.salePrice,
+      stockOnHand: 0,
+      isActive: true,
+      optionValues: { create: [{ optionValueId: value.id }] },
+    },
+    select: { id: true },
+  });
+  return created.id;
+}

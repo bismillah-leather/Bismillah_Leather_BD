@@ -1,9 +1,10 @@
 "use client";
 
-import { type ProductColorStock } from "@bismillah/shared";
+import { type ProductColorName, type ProductColorStock } from "@bismillah/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ProductColorFields } from "@/components/product-color-fields";
+import { postAdminImage } from "@/lib/admin-image";
 
 type CategoryOption = { id: string; name: string };
 
@@ -21,6 +22,7 @@ export function ProductEditForm({
     salePriceTaka: string;
     stock: number;
     colors: ProductColorStock[];
+    colorPhotos: Partial<Record<string, string>>;
     hasColorVariants: boolean;
     isFeatured: boolean;
   };
@@ -34,6 +36,10 @@ export function ProductEditForm({
   const [priceTaka, setPriceTaka] = useState(product.priceTaka);
   const [salePriceTaka, setSalePriceTaka] = useState(product.salePriceTaka);
   const [colors, setColors] = useState<ProductColorStock[]>(product.colors);
+  const [colorFiles, setColorFiles] = useState<Partial<Record<ProductColorName, File>>>({});
+  const [colorPreviews, setColorPreviews] = useState<Partial<Record<string, string>>>(
+    product.colorPhotos,
+  );
   const [featured, setFeatured] = useState(product.isFeatured);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -65,7 +71,21 @@ export function ProductEditForm({
         setMessage(data.error ?? "Could not save.");
         return;
       }
+      try {
+        for (const row of colors) {
+          const file = colorFiles[row.name];
+          if (!file) continue;
+          await postAdminImage(`/admin/api/products/${product.id}/image`, file, {
+            color: row.name,
+          });
+        }
+      } catch (error) {
+        setFailed(true);
+        setMessage(error instanceof Error ? error.message : "Colour photo was not saved.");
+        return;
+      }
       setFailed(false);
+      setColorFiles({});
       setMessage("Saved");
       router.refresh();
     } finally {
@@ -149,6 +169,15 @@ export function ProductEditForm({
       <ProductColorFields
         value={colors}
         onChange={setColors}
+        photos={colorPreviews}
+        onPhoto={(color, file) => {
+          setColorFiles((current) => ({ ...current, [color]: file }));
+          setColorPreviews((current) => {
+            const prev = current[color];
+            if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
+            return { ...current, [color]: URL.createObjectURL(file) };
+          });
+        }}
         seedStock={product.stock}
         allowEmpty={!product.hasColorVariants}
       />

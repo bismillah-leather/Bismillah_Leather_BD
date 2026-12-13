@@ -1,6 +1,10 @@
 "use client";
 
-import { defaultColorStocks, type ProductColorStock } from "@bismillah/shared";
+import {
+  defaultColorStocks,
+  type ProductColorName,
+  type ProductColorStock,
+} from "@bismillah/shared";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ProductColorFields } from "@/components/product-color-fields";
@@ -33,7 +37,8 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
   const [status, setStatus] = useState<"draft" | "published">("published");
   const [isFeatured, setIsFeatured] = useState(false);
   const [isNew, setIsNew] = useState(false);
-  const [photo, setPhoto] = useState<File | null>(null);
+  const [colorFiles, setColorFiles] = useState<Partial<Record<ProductColorName, File>>>({});
+  const [colorPreviews, setColorPreviews] = useState<Partial<Record<string, string>>>({});
   const [videoUrl, setVideoUrl] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,13 +107,18 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
           return;
         }
       }
-      if (photo && createdId) {
+      if (createdId) {
         try {
-          await postAdminImage(`/admin/api/products/${createdId}/image`, photo);
+          for (const row of colors) {
+            const file = colorFiles[row.name];
+            if (!file) continue;
+            await postAdminImage(`/admin/api/products/${createdId}/image`, file, {
+              color: row.name,
+            });
+          }
         } catch (error) {
-          setOk(`Added “${data.product?.name ?? name}”, but the photo was not stored.`);
+          setOk(`Added “${data.product?.name ?? name}”, but a colour photo was not stored.`);
           setError(error instanceof Error ? error.message : "Photo upload failed.");
-          setPhoto(null);
           router.refresh();
           return;
         }
@@ -126,7 +136,13 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
       setIsFeatured(false);
       setIsNew(false);
       setNewCategory("");
-      setPhoto(null);
+      setColorFiles({});
+      setColorPreviews((current) => {
+        Object.values(current).forEach((src) => {
+          if (src?.startsWith("blob:")) URL.revokeObjectURL(src);
+        });
+        return {};
+      });
       setVideoUrl("");
       router.refresh();
     } catch {
@@ -287,7 +303,19 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
             </label>
           </div>
 
-          <ProductColorFields value={colors} onChange={setColors} />
+          <ProductColorFields
+            value={colors}
+            onChange={setColors}
+            photos={colorPreviews}
+            onPhoto={(color, file) => {
+              setColorFiles((current) => ({ ...current, [color]: file }));
+              setColorPreviews((current) => {
+                const prev = current[color];
+                if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
+                return { ...current, [color]: URL.createObjectURL(file) };
+              });
+            }}
+          />
 
           <label className="grid gap-2 text-sm">
             <span className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
@@ -298,18 +326,6 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
               onChange={(e) => setVideoUrl(e.target.value)}
               placeholder="https://www.facebook.com/share/v/… or youtube.com/watch?v=…"
               className="admin-field"
-            />
-          </label>
-
-          <label className="grid gap-2 text-sm">
-            <span className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
-              Photo
-            </span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
-              onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
-              className="admin-field h-auto py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:text-primary-foreground"
             />
           </label>
 
