@@ -13,7 +13,7 @@ export function ColorSwatches({
   onChange,
   size = "md",
 }: {
-  options: ColorSwatchOption[];
+  options: readonly ColorSwatchOption[];
   value: string;
   onChange: (name: string) => void;
   size?: "sm" | "md";
