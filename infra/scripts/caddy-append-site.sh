@@ -6,13 +6,13 @@ STAMP=$(date -u +%Y%m%d-%H%M%S)
 cp -a "$CADDYFILE" "${CADDYFILE}.bak.bismillah.${STAMP}"
 echo "Backup: ${CADDYFILE}.bak.bismillah.${STAMP}"
 
-if grep -q 'bismillahletherbd.com' "$CADDYFILE"; then
+if grep -q 'bismillahleatherbd.com' "$CADDYFILE"; then
   echo "Site already present; skip append"
 else
   cat >> "$CADDYFILE" << 'EOF'
 
 # Bismillah Leather (isolated compose; host ports on 172.18.0.1)
-bismillahletherbd.com, www.bismillahletherbd.com {
+bismillahleatherbd.com, www.bismillahleatherbd.com, bismillahletherbd.com, www.bismillahletherbd.com {
 	tls internal
 	encode gzip zstd
 	handle /api/healthz {
@@ -29,7 +29,7 @@ bismillahletherbd.com, www.bismillahletherbd.com {
 	}
 }
 EOF
-  echo "Appended bismillahletherbd.com"
+  echo "Appended bismillahleatherbd.com"
 fi
 
 docker exec profitnex-caddy-1 caddy validate --config /etc/caddy/Caddyfile
