@@ -1,9 +1,11 @@
+import { defaultColorStocks } from "@bismillah/shared";
 import { getPrisma } from "@bismillah/db";
 import { NextResponse } from "next/server";
 import { getActiveAdmin } from "@/lib/admin-auth";
 import { loadCatalogPicker } from "@/lib/catalog-picker";
 import { ensureCategory, slugify, uniqueProductSlug, uniqueSku } from "@/lib/catalog-write";
 import { requestStoreOrigin } from "@/lib/media-url";
+import { parseProductColorBody, syncProductColorVariants } from "@/lib/product-colors";
 import { forgetAdminLists } from "@/lib/ttl-cache";
 
 export async function GET() {
@@ -32,7 +34,9 @@ export async function POST(request: Request) {
   const categoryName = typeof body.categoryName === "string" ? body.categoryName.trim() : "";
   const skuRaw = typeof body.sku === "string" ? body.sku.trim().toUpperCase() : "";
   const priceTaka = Number(body.priceTaka);
+  const parsedColors = parseProductColorBody(body.colors);
   const stock = Number(body.stock ?? 0);
+  const colors = parsedColors?.length ? parsedColors : defaultColorStocks(Number.isInteger(stock) && stock >= 0 ? stock : 0);
   const status =
     body.status === "draft" || body.status === "archived" ? body.status : "published";
   const isFeatured = body.isFeatured === true;
@@ -45,8 +49,8 @@ export async function POST(request: Request) {
   if (!Number.isFinite(priceTaka) || priceTaka <= 0) {
     return NextResponse.json({ error: "Price must be a positive taka amount." }, { status: 400 });
   }
-  if (!Number.isInteger(stock) || stock < 0) {
-    return NextResponse.json({ error: "Stock must be a non-negative integer." }, { status: 400 });
+  if (colors.some((row) => !Number.isInteger(row.stock) || row.stock < 0)) {
+    return NextResponse.json({ error: "Each colour stock must be a non-negative integer." }, { status: 400 });
   }
 
   const prisma = getPrisma();
@@ -79,12 +83,18 @@ export async function POST(request: Request) {
             create: {
               sku,
               price: pricePaisa,
-              stockOnHand: stock,
+              stockOnHand: colors[0]?.stock ?? 0,
               isActive: true,
             },
           },
         },
         select: { id: true, name: true, slug: true, status: true },
+      });
+      await syncProductColorVariants(tx, {
+        productId: created.id,
+        colors,
+        price: pricePaisa,
+        baseSku: sku,
       });
       await tx.auditLog.create({
         data: {
@@ -98,7 +108,7 @@ export async function POST(request: Request) {
             status: created.status,
             sku,
             priceTaka,
-            stock,
+            colors,
           },
         },
       });

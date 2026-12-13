@@ -1,7 +1,9 @@
 "use client";
 
+import { type ProductColorStock } from "@bismillah/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ProductColorFields } from "@/components/product-color-fields";
 
 type CategoryOption = { id: string; name: string };
 
@@ -18,6 +20,8 @@ export function ProductEditForm({
     priceTaka: string;
     salePriceTaka: string;
     stock: number;
+    colors: ProductColorStock[];
+    hasColorVariants: boolean;
     isFeatured: boolean;
   };
   categories: CategoryOption[];
@@ -29,15 +33,17 @@ export function ProductEditForm({
   const [sku, setSku] = useState(product.sku);
   const [priceTaka, setPriceTaka] = useState(product.priceTaka);
   const [salePriceTaka, setSalePriceTaka] = useState(product.salePriceTaka);
-  const [stock, setStock] = useState(String(product.stock));
+  const [colors, setColors] = useState<ProductColorStock[]>(product.colors);
   const [featured, setFeatured] = useState(product.isFeatured);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setPending(true);
     setMessage("");
+    setFailed(false);
     try {
       const res = await fetch(`/admin/api/products/${product.id}`, {
         method: "PATCH",
@@ -50,14 +56,16 @@ export function ProductEditForm({
           isFeatured: featured,
           priceTaka: Number(priceTaka),
           salePriceTaka: salePriceTaka.trim() === "" ? null : Number(salePriceTaka),
-          stock: Number(stock),
+          ...(colors.length ? { colors } : { stock: product.stock }),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
+        setFailed(true);
         setMessage(data.error ?? "Could not save.");
         return;
       }
+      setFailed(false);
       setMessage("Saved");
       router.refresh();
     } finally {
@@ -128,34 +136,31 @@ export function ProductEditForm({
             className="admin-field"
           />
         </label>
-        <label className="grid gap-2 text-sm">
-          <span className="text-[10px] tracking-[0.14em] text-muted-foreground uppercase">
-            Stock (on product page)
-          </span>
-          <input
-            type="number"
-            min={0}
-            step={1}
-            value={stock}
-            onChange={(e) => setStock(e.target.value)}
-            className="admin-field"
-          />
-        </label>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm">
-          <input
-            type="checkbox"
-            checked={featured}
-            onChange={(e) => setFeatured(e.target.checked)}
-            className="size-4 accent-primary"
-          />
-          Featured
-        </label>
       </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={featured}
+          onChange={(e) => setFeatured(e.target.checked)}
+          className="size-4 accent-primary"
+        />
+        Featured
+      </label>
+      <ProductColorFields
+        value={colors}
+        onChange={setColors}
+        seedStock={product.stock}
+        allowEmpty={!product.hasColorVariants}
+      />
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className="admin-btn-primary">
           {pending ? "Saving…" : "Save changes"}
         </button>
-        {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
+        {message ? (
+          <p className={`text-sm ${failed ? "text-destructive" : "text-muted-foreground"}`}>
+            {message}
+          </p>
+        ) : null}
       </div>
     </form>
   );

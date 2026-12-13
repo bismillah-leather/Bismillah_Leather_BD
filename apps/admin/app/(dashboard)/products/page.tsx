@@ -57,7 +57,6 @@ export default async function ProductsPage({
         variants: {
           where: { isActive: true },
           orderBy: { createdAt: "asc" },
-          take: 1,
           select: { sku: true, price: true, salePrice: true, stockOnHand: true },
         },
       },
@@ -82,7 +81,7 @@ export default async function ProductsPage({
       <AdminPageHeader
         eyebrow="Catalog"
         title="Products"
-        description="Add products here, then edit name, photo, stock, price, and description. Stock is what customers see on the product page. Save edit to apply."
+        description="Add products here. Set colour, stock per colour, and colour photos on the product page. Customers see that hide when they switch colour."
       />
 
       <ul className="mt-6 grid gap-3 sm:grid-cols-4">
@@ -194,7 +193,8 @@ function groupByCategory(
       sku: variant?.sku ?? null,
       priceTaka: variant ? String(Number(variant.price) / 100) : "",
       salePriceTaka: variant?.salePrice != null ? String(Number(variant.salePrice) / 100) : "",
-      stock: variant?.stockOnHand ?? 0,
+      stock: product.variants.reduce((sum, row) => sum + row.stockOnHand, 0),
+      colorCount: product.variants.length,
     };
     const existing = groups.get(key);
     if (existing) existing.items.push(item);

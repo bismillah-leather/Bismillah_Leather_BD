@@ -26,7 +26,20 @@ export {
 export type { StoreBrand } from "./store-brand";
 export { categoryBySlug, INITIAL_CATEGORIES, INITIAL_MATERIALS } from "./catalog";
 export {
+  colorSwatch,
+  defaultColorStocks,
+  guessColorsFromProductName,
+  normalizeProductColor,
+  parseColorStocks,
+  PRODUCT_COLOR_OPTION,
+  PRODUCT_COLORS,
+  productColorMeta,
+} from "./colors";
+export type { ProductColorName, ProductColorOption, ProductColorStock } from "./colors";
+export {
+  colorOptionsFor,
   galleryFor,
+  imagesForColor,
   productBySlug,
   productsByCategory,
   searchProducts,

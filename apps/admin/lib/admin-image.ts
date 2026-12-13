@@ -75,10 +75,16 @@ function throwUploadFailure(response: Response, text: string) {
   throw new Error(data.error || "Photo was not saved.");
 }
 
-export async function postAdminImage(url: string, file: File) {
+export async function postAdminImage(
+  url: string,
+  file: File,
+  extra?: { color?: string; variantId?: string },
+) {
   const prepared = await prepareAdminImage(file);
   const body = new FormData();
   body.set("file", prepared);
+  if (extra?.color) body.set("color", extra.color);
+  if (extra?.variantId) body.set("variantId", extra.variantId);
   const response = await fetch(url, {
     method: "POST",
     body,

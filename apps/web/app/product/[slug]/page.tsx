@@ -5,8 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { JsonLd } from "@/components/json-ld";
-import { ProductBuy } from "@/components/product-buy";
-import { ProductGallery } from "@/components/product-gallery";
+import { ProductStage } from "@/components/product-stage";
 import { ProductGrid } from "@/components/product-grid";
 import { ProductInfoSection } from "@/components/product-info-section";
 import { ProductReviews } from "@/components/product-reviews";
@@ -172,15 +171,7 @@ async function ProductContent({ params }: { params: Promise<{ slug: string }> })
             </ol>
           </nav>
 
-          <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-12">
-            <ProductGallery
-              images={galleryFor(product)}
-              alt={product.name}
-              slug={product.slug}
-              isNew={product.isNew}
-            />
-            <ProductBuy product={view} categoryLabel={categoryLabel} />
-          </div>
+          <ProductStage product={view} categoryLabel={categoryLabel} />
         </div>
       </section>
 

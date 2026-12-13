@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPaisa, SHOWCASE_PRODUCTS, type ShowcaseProduct } from "@bismillah/shared";
+import { colorSwatch, formatPaisa, galleryFor, type ShowcaseProduct } from "@bismillah/shared";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -8,10 +8,7 @@ import { ProductCardActions } from "./product-card-actions";
 import { ProductShotBadges } from "./product-shot-badges";
 
 function facesFor(product: ShowcaseProduct) {
-  const related = SHOWCASE_PRODUCTS.filter(
-    (item) => item.kind === product.kind && item.slug !== product.slug,
-  ).map((item) => item.image);
-  return [...new Set([product.image, ...related])].slice(0, 4);
+  return galleryFor(product).slice(0, 4);
 }
 
 export function ProductCard({ product }: { product: ShowcaseProduct }) {
@@ -19,7 +16,10 @@ export function ProductCard({ product }: { product: ShowcaseProduct }) {
   const [hover, setHover] = useState(false);
   const [face, setFace] = useState(0);
   const price = product.salePaisa ?? product.pricePaisa;
-  const color = product.colors[0] ?? "Black";
+  const color =
+    product.colorOptions?.find((option) => option.inStock)?.name ??
+    product.colors[0] ??
+    "Black";
 
   useEffect(() => {
     if (!hover || faces.length < 2) return;
@@ -92,8 +92,17 @@ export function ProductCard({ product }: { product: ShowcaseProduct }) {
             {product.name}
           </h3>
         </Link>
-        <p className="mt-1 text-[10px] tracking-[0.1em] text-muted-foreground uppercase">
-          {product.colors.join(" · ")}
+        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] tracking-[0.1em] text-muted-foreground uppercase">
+          {product.colors.map((name) => (
+            <span key={name} className="inline-flex items-center gap-1">
+              <span
+                aria-hidden
+                className="size-2 rounded-full ring-1 ring-black/15"
+                style={{ background: colorSwatch(name) }}
+              />
+              {name}
+            </span>
+          ))}
         </p>
         <p className="mt-1.5 text-[13px] sm:text-sm">
           <span className="font-medium">{formatPaisa(price)}</span>
@@ -104,7 +113,16 @@ export function ProductCard({ product }: { product: ShowcaseProduct }) {
           ) : null}
         </p>
         <div className="mt-auto pt-2.5">
-          <ProductCardActions product={product} color={color} compact />
+          <ProductCardActions
+            product={{
+              ...product,
+              image:
+                product.colorOptions?.find((option) => option.name === color)?.images[0] ??
+                product.image,
+            }}
+            color={color}
+            compact
+          />
         </div>
       </div>
     </article>

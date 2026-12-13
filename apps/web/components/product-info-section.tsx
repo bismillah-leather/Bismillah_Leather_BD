@@ -35,7 +35,15 @@ function DetailsCard({ product }: { product: ProductView }) {
         <SpecRow label="SKU" value={product.sku} />
         <SpecRow label="Category" value={categoryLabel} />
         <SpecRow label="Material" value={material} />
-        <SpecRow label="Colors" value={product.colors.join(" · ")} />
+        <SpecRow
+          label="Colors"
+          value={
+            (product.colorOptions?.length
+              ? product.colorOptions.map((row) => row.name)
+              : product.colors
+            ).join(" · ")
+          }
+        />
         <SpecRow label="Stock" value={product.inStock ? "Ready to ship" : "Sold out"} />
       </dl>
     </div>

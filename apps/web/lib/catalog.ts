@@ -1,8 +1,12 @@
 import { getPrisma } from "@bismillah/db";
 import {
+  PRODUCT_COLOR_OPTION,
+  PRODUCT_COLORS,
+  normalizeProductColor,
   productBySlug as showcaseBySlug,
   SHOWCASE_PRODUCTS,
   type LeatherTone,
+  type ProductColorOption,
   type ProductKind,
   type ShowcaseProduct,
 } from "@bismillah/shared";
@@ -23,6 +27,16 @@ export function productSeoDescription(
   return text;
 }
 
+type DbVariant = {
+  id: string;
+  sku: string;
+  price: bigint;
+  salePrice: bigint | null;
+  stockOnHand: number;
+  stockReserved: number;
+  optionValues: Array<{ optionValue: { value: string; option: { name: string } } }>;
+};
+
 type DbProductRow = {
   id: string;
   name: string;
@@ -34,27 +48,27 @@ type DbProductRow = {
   ratingAvg: { toNumber(): number } | number;
   ratingCount: number;
   primaryCategory: { slug: string; path: string };
-  variants: Array<{
-    sku: string;
-    price: bigint;
-    salePrice: bigint | null;
-    stockOnHand: number;
-    stockReserved: number;
-  }>;
-  media: Array<{ type: string; storageKey: string; sortOrder: number }>;
+  variants: DbVariant[];
+  media: Array<{ type: string; storageKey: string; sortOrder: number; variantId: string | null }>;
 };
 
 function inferKind(categorySlug: string): ProductKind {
   return categorySlug.includes("belt") ? "belt" : "wallet";
 }
 
-function inferTone(name: string, fallback?: LeatherTone): LeatherTone {
-  const n = name.toLowerCase();
-  if (n.includes("brown") || n.includes("buffalo")) return "brown";
-  if (n.includes("tan")) return "tan";
+function inferTone(name: string, colors: readonly string[], fallback?: LeatherTone): LeatherTone {
+  const n = `${name} ${colors.join(" ")}`.toLowerCase();
+  if (n.includes("brown") || n.includes("buffalo") || n.includes("olive")) return "brown";
+  if (n.includes("tan") || n.includes("mustard")) return "tan";
   if (n.includes("cognac") || n.includes("chocolate") || n.includes("espresso")) return "cognac";
-  if (n.includes("black")) return "black";
+  if (n.includes("black") || n.includes("blue")) return "black";
   return fallback ?? "black";
+}
+
+function variantColor(variant: DbVariant) {
+  const hit = variant.optionValues.find((row) => row.optionValue.option.name === PRODUCT_COLOR_OPTION);
+  if (!hit) return null;
+  return normalizeProductColor(hit.optionValue.value) ?? hit.optionValue.value;
 }
 
 function mapRow(row: DbProductRow): ShowcaseProduct {
@@ -63,11 +77,57 @@ function mapRow(row: DbProductRow): ShowcaseProduct {
   const images = row.media
     .filter((m) => m.type === "image")
     .sort((a, b) => a.sortOrder - b.sortOrder);
+  const shared = images
+    .filter((m) => !m.variantId)
+    .map((m) => m.storageKey)
+    .filter((src) => Boolean(src?.trim()));
+  const byVariant = new Map<string, string[]>();
+  for (const shot of images) {
+    if (!shot.variantId || !shot.storageKey?.trim()) continue;
+    const list = byVariant.get(shot.variantId) ?? [];
+    list.push(shot.storageKey);
+    byVariant.set(shot.variantId, list);
+  }
+
+  const colored = row.variants
+    .map((item) => ({ item, name: variantColor(item) }))
+    .filter((row): row is { item: DbVariant; name: string } => Boolean(row.name));
+  const orderedNames: string[] = PRODUCT_COLORS.map((color) => color.name).filter((name) =>
+    colored.some((row) => row.name === name),
+  );
+  const extraNames = colored.map((row) => row.name).filter((name) => !orderedNames.includes(name));
+  const colorNames = orderedNames.length || extraNames.length ? [...orderedNames, ...extraNames] : [];
+
+  const colorOptions: ProductColorOption[] = colorNames.map((name) => {
+    const match = colored.find((row) => row.name === name)?.item;
+    const free = match ? Math.max(0, match.stockOnHand - match.stockReserved) : 0;
+    const own = match ? (byVariant.get(match.id) ?? []) : [];
+    return {
+      name,
+      sku: match?.sku,
+      stockQty: free,
+      inStock: free > 0,
+      images: own.length ? own : shared,
+    };
+  });
+
+  const gallery = [
+    ...shared,
+    ...colorOptions.flatMap((option) => option.images),
+  ].filter((src, index, list) => src && list.indexOf(src) === index);
+  const cover =
+    shared[0] ||
+    gallery[0] ||
+    row.ogImageKey ||
+    fallback?.image ||
+    "/catalog/wallet-black-long.jpg";
   const video = row.media.find((m) => m.type === "video");
   const categorySlug = row.primaryCategory.slug || row.primaryCategory.path;
-  const available = variant
-    ? Math.max(0, variant.stockOnHand - variant.stockReserved)
-    : 0;
+  const totalFree = row.variants.reduce(
+    (sum, item) => sum + Math.max(0, item.stockOnHand - item.stockReserved),
+    0,
+  );
+  const colors = colorNames.length ? colorNames : (fallback?.colors ?? ["Black"]);
 
   return {
     id: row.id,
@@ -77,16 +137,22 @@ function mapRow(row: DbProductRow): ShowcaseProduct {
     categorySlug,
     pricePaisa: variant?.price ?? fallback?.pricePaisa ?? 0n,
     salePaisa: variant?.salePrice ?? fallback?.salePaisa ?? null,
-    image:
-      images[0]?.storageKey ||
-      row.ogImageKey ||
-      fallback?.image ||
-      "/catalog/wallet-black-long.jpg",
-    colors: fallback?.colors ?? ["Black"],
-    tone: inferTone(row.name, fallback?.tone),
+    image: cover,
+    images: gallery.length > 0 ? gallery : [cover],
+    colors,
+    colorOptions: colorOptions.length
+      ? colorOptions
+      : colors.map((name) => ({
+          name,
+          sku: variant?.sku,
+          stockQty: totalFree,
+          inStock: totalFree > 0,
+          images: gallery.length ? gallery : [cover],
+        })),
+    tone: inferTone(row.name, colors, fallback?.tone),
     kind: fallback?.kind ?? inferKind(categorySlug),
-    inStock: variant ? available > 0 : false,
-    stockQty: variant ? available : 0,
+    inStock: totalFree > 0,
+    stockQty: totalFree,
     isNew: row.isNew,
     blurb: productSeoDescription(row.name, row.description, row.seoDescription, fallback?.blurb),
     highlights: fallback?.highlights,
@@ -110,18 +176,21 @@ const productSelect = {
   variants: {
     where: { isActive: true },
     orderBy: { createdAt: "asc" as const },
-    take: 1,
     select: {
+      id: true,
       sku: true,
       price: true,
       salePrice: true,
       stockOnHand: true,
       stockReserved: true,
+      optionValues: {
+        select: { optionValue: { select: { value: true, option: { select: { name: true } } } } },
+      },
     },
   },
   media: {
     orderBy: { sortOrder: "asc" as const },
-    select: { type: true, storageKey: true, sortOrder: true },
+    select: { type: true, storageKey: true, sortOrder: true, variantId: true },
   },
 } as const;
 
@@ -175,7 +244,7 @@ export async function searchCatalog(query: string): Promise<ShowcaseProduct[]> {
   return all.filter((product) => {
     if (product.categorySlug === needle || product.kind === needle) return true;
     const haystack =
-      `${product.name} ${product.sku} ${product.blurb} ${product.categorySlug} ${product.kind}`.toLowerCase();
+      `${product.name} ${product.sku} ${product.blurb} ${product.categorySlug} ${product.kind} ${product.colors.join(" ")}`.toLowerCase();
     return haystack.includes(needle);
   });
 }

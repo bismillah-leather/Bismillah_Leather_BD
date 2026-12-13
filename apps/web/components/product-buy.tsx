@@ -1,8 +1,8 @@
 "use client";
 
-import { formatPaisa, type ProductView } from "@bismillah/shared";
+import { colorSwatch, formatPaisa, type ProductView } from "@bismillah/shared";
 import { Heart, ShoppingBag, Zap } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { addToCart, buyNow, type CartSnapshot } from "@/lib/cart";
 import { PaymentStrip } from "./payment-strip";
 import { StarRating } from "./star-rating";
@@ -11,12 +11,22 @@ import { StockUrgency } from "./stock-urgency";
 export function ProductBuy({
   product,
   categoryLabel,
+  color,
+  onColorChange,
 }: {
   product: ProductView;
   categoryLabel: string;
+  color: string;
+  onColorChange: (color: string) => void;
 }) {
-  const [color, setColor] = useState(product.colors[0] ?? "Black");
-  const maxQty = Math.max(1, product.stockQty || 1);
+  const colorOptions = product.colorOptions ?? [];
+  const selected =
+    colorOptions.find((option) => option.name === color) ?? colorOptions[0];
+  const inStock = selected?.inStock ?? product.inStock;
+  const stockQty = selected?.stockQty ?? product.stockQty;
+  const sku = selected?.sku ?? product.sku;
+  const image = selected?.images[0] ?? product.image;
+  const maxQty = Math.max(1, stockQty || 1);
   const [qty, setQty] = useState(1);
   const [saved, setSaved] = useState(false);
   const [added, setAdded] = useState(false);
@@ -24,26 +34,30 @@ export function ProductBuy({
   const price = BigInt(product.pricePaisa);
   const compare = product.comparePaisa ? BigInt(product.comparePaisa) : null;
 
+  useEffect(() => {
+    setQty((value) => Math.min(value, maxQty));
+  }, [maxQty, color]);
+
   const cartOpts = {
-    inStock: product.inStock,
+    inStock,
     snapshot: {
       name: product.name,
-      image: product.image,
-      sku: product.sku,
+      image,
+      sku,
       unitPaisa: product.pricePaisa,
       comparePaisa: product.comparePaisa,
     } satisfies CartSnapshot,
   };
 
   const handleBuyNow = () => {
-    if (!product.inStock || busy) return;
+    if (!inStock || busy) return;
     setBusy(true);
     const ok = buyNow(product.slug, color, qty, cartOpts);
     if (!ok) setBusy(false);
   };
 
   const handleAdd = () => {
-    if (!product.inStock) return;
+    if (!inStock) return;
     if (!addToCart(product.slug, color, qty, cartOpts)) return;
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1400);
@@ -77,26 +91,37 @@ export function ProductBuy({
             <span className="ml-3 text-base text-neutral-400 line-through">{formatPaisa(compare)}</span>
           ) : null}
         </p>
-        <p className="text-[11px] tracking-[0.16em] text-neutral-400 uppercase">{product.sku}</p>
+        <p className="text-[11px] tracking-[0.16em] text-neutral-400 uppercase">{sku}</p>
       </div>
 
       <div className="mt-6">
         <p className="text-[11px] tracking-[0.2em] text-neutral-500 uppercase">Colour · {color}</p>
         <div className="mt-2.5 flex flex-wrap gap-2">
-          {product.colors.map((option) => {
-            const selected = option === color;
+          {(colorOptions.length ? colorOptions : product.colors.map((name) => ({
+            name,
+            inStock: product.inStock,
+            stockQty: product.stockQty,
+            images: [product.image],
+          }))).map((option) => {
+            const active = option.name === color;
             return (
               <button
-                key={option}
+                key={option.name}
                 type="button"
-                onClick={() => setColor(option)}
-                className={`inline-flex h-11 items-center border px-4 text-sm transition ${
-                  selected
+                onClick={() => onColorChange(option.name)}
+                className={`inline-flex h-11 items-center gap-2 border px-3 text-sm transition ${
+                  active
                     ? "border-neutral-950 bg-neutral-950 text-white"
                     : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-950"
-                }`}
+                } ${option.inStock ? "" : "opacity-50"}`}
+                aria-pressed={active}
               >
-                {option}
+                <span
+                  aria-hidden
+                  className={`size-4 rounded-full ring-1 ${active ? "ring-white/40" : "ring-black/20"}`}
+                  style={{ background: colorSwatch(option.name) }}
+                />
+                {option.name}
               </button>
             );
           })}
@@ -139,10 +164,10 @@ export function ProductBuy({
       <div className="mt-5 hidden gap-3 sm:grid sm:grid-cols-2">
         <button
           type="button"
-          disabled={!product.inStock || busy}
+          disabled={!inStock || busy}
           onClick={handleBuyNow}
           className={`inline-flex h-12 items-center justify-center gap-2 text-sm font-medium tracking-[0.14em] uppercase transition ${
-            product.inStock
+            inStock
               ? "bg-neutral-950 text-white hover:bg-black disabled:opacity-60"
               : "pointer-events-none bg-neutral-100 text-neutral-400"
           }`}
@@ -152,10 +177,10 @@ export function ProductBuy({
         </button>
         <button
           type="button"
-          disabled={!product.inStock}
+          disabled={!inStock}
           onClick={handleAdd}
           className={`inline-flex h-12 items-center justify-center gap-2 border text-sm font-medium tracking-[0.14em] uppercase transition ${
-            product.inStock
+            inStock
               ? added
                 ? "border-neutral-950 bg-neutral-950 text-white"
                 : "border-neutral-950 bg-white text-neutral-950 hover:bg-neutral-950 hover:text-white"
@@ -167,7 +192,7 @@ export function ProductBuy({
         </button>
       </div>
 
-      <StockUrgency slug={product.slug} stockQty={product.stockQty} inStock={product.inStock} />
+      <StockUrgency slug={product.slug} stockQty={stockQty} inStock={inStock} />
 
       <div className="mt-8">
         <PaymentStrip />
@@ -176,10 +201,10 @@ export function ProductBuy({
       <div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t border-border bg-white/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur-md sm:hidden">
         <button
           type="button"
-          disabled={!product.inStock}
+          disabled={!inStock}
           onClick={handleAdd}
           className={`inline-flex h-12 items-center justify-center border text-sm font-medium ${
-            product.inStock
+            inStock
               ? "border-neutral-950"
               : "pointer-events-none border-border text-muted-foreground"
           }`}
@@ -188,10 +213,10 @@ export function ProductBuy({
         </button>
         <button
           type="button"
-          disabled={!product.inStock || busy}
+          disabled={!inStock || busy}
           onClick={handleBuyNow}
           className={`inline-flex h-12 items-center justify-center text-sm font-medium ${
-            product.inStock
+            inStock
               ? "bg-neutral-950 text-white disabled:opacity-60"
               : "pointer-events-none bg-secondary text-muted-foreground"
           }`}

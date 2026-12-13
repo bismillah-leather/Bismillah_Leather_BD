@@ -3,6 +3,7 @@ import { parseTakaToPaisa } from "@bismillah/shared";
 import { NextResponse } from "next/server";
 import { getActiveAdmin } from "@/lib/admin-auth";
 import { uniqueSku } from "@/lib/catalog-write";
+import { colorFromVariant, parseProductColorBody, syncProductColorVariants } from "@/lib/product-colors";
 import { forgetAdminLists } from "@/lib/ttl-cache";
 
 export async function DELETE(
@@ -112,6 +113,8 @@ export async function PATCH(
         ? Number(body.stock)
         : null;
 
+  const colors = parseProductColorBody(body.colors);
+  const hasColors = Boolean(colors?.length);
   const hasPrice = priceTaka != null && Number.isFinite(priceTaka) && priceTaka > 0;
   const hasStock = stock != null && Number.isFinite(stock) && stock >= 0 && Number.isInteger(stock);
   const clearSale = body.salePriceTaka === null || body.salePriceTaka === "";
@@ -124,11 +127,27 @@ export async function PATCH(
   const hasSale =
     !clearSale && salePriceTaka != null && Number.isFinite(salePriceTaka) && salePriceTaka > 0;
 
-  if (Object.keys(data).length === 0 && !hasPrice && !hasStock && !hasSale && !clearSale && !sku) {
+  if (
+    Object.keys(data).length === 0 &&
+    !hasPrice &&
+    !hasStock &&
+    !hasSale &&
+    !clearSale &&
+    !sku &&
+    !hasColors
+  ) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
   }
 
   const prisma = getPrisma();
+  const existing = await prisma.product.findFirst({
+    where: { id, deletedAt: null },
+    select: { id: true, name: true, isFeatured: true, isNew: true },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "Product not found." }, { status: 404 });
+  }
+
   const product =
     Object.keys(data).length > 0
       ? await prisma.product.update({
@@ -136,10 +155,7 @@ export async function PATCH(
           data,
           select: { id: true, name: true, isFeatured: true, isNew: true },
         })
-      : await prisma.product.findUniqueOrThrow({
-          where: { id },
-          select: { id: true, name: true, isFeatured: true, isNew: true },
-        });
+      : existing;
 
   if (data.primaryCategoryId) {
     const category = await prisma.category.findFirst({
@@ -155,12 +171,20 @@ export async function PATCH(
     });
   }
 
-  if (hasPrice || hasStock || hasSale || clearSale || sku) {
-    let variant = await prisma.productVariant.findFirst({
+  if (hasPrice || hasStock || hasSale || clearSale || sku || hasColors) {
+    const active = await prisma.productVariant.findMany({
       where: { productId: id, isActive: true },
       orderBy: { createdAt: "asc" },
-      select: { id: true, price: true },
+      select: {
+        id: true,
+        sku: true,
+        price: true,
+        optionValues: {
+          select: { optionValue: { select: { value: true, option: { select: { name: true } } } } },
+        },
+      },
     });
+    let variant = active[0] ?? null;
 
     let price: bigint | undefined;
     let salePrice: bigint | null | undefined;
@@ -199,21 +223,68 @@ export async function PATCH(
           sku: nextSku,
           price: price ?? 150000n,
           salePrice: salePrice ?? null,
-          stockOnHand: hasStock ? Math.trunc(stock) : 0,
+          stockOnHand: hasStock ? Math.trunc(stock ?? 0) : 0,
           isActive: true,
         },
-        select: { id: true, price: true },
+        select: {
+          id: true,
+          sku: true,
+          price: true,
+          optionValues: {
+            select: { optionValue: { select: { value: true, option: { select: { name: true } } } } },
+          },
+        },
       });
     } else {
+      const colored = active.filter((row) => colorFromVariant(row) != null);
+      const applyStock = hasStock && !hasColors && colored.length <= 1;
+      const nextSku =
+        sku.length >= 3 && sku !== variant.sku ? await uniqueSku(prisma, sku, variant.id) : null;
       await prisma.productVariant.update({
         where: { id: variant.id },
         data: {
-          ...(price != null ? { price } : {}),
-          ...(salePrice !== undefined ? { salePrice } : {}),
-          ...(hasStock ? { stockOnHand: Math.trunc(stock) } : {}),
-          ...(sku.length >= 3 ? { sku: await uniqueSku(prisma, sku, variant.id) } : {}),
+          ...(nextSku ? { sku: nextSku } : {}),
+          ...(applyStock ? { stockOnHand: Math.trunc(stock ?? 0) } : {}),
         },
       });
+      if (price != null || salePrice !== undefined) {
+        await prisma.productVariant.updateMany({
+          where: { productId: id, isActive: true },
+          data: {
+            ...(price != null ? { price } : {}),
+            ...(salePrice !== undefined ? { salePrice } : {}),
+          },
+        });
+      }
+    }
+
+    if (hasColors && colors) {
+      const base = await prisma.productVariant.findFirst({
+        where: { productId: id },
+        orderBy: { createdAt: "asc" },
+        select: { sku: true, price: true, salePrice: true },
+      });
+      try {
+        await syncProductColorVariants(prisma, {
+          productId: id,
+          colors,
+          price: price ?? base?.price ?? 150000n,
+          salePrice: salePrice !== undefined ? salePrice : (base?.salePrice ?? undefined),
+          baseSku: (sku.length >= 3 ? sku : base?.sku) || "BL-ITEM",
+        });
+      } catch (error) {
+        const code =
+          error && typeof error === "object" && "code" in error
+            ? String((error as { code?: string }).code)
+            : "";
+        const message =
+          code === "P2002"
+            ? "That SKU is already used. Change the SKU and save again."
+            : error instanceof Error
+              ? error.message
+              : "Could not save colours.";
+        return NextResponse.json({ error: message }, { status: 400 });
+      }
     }
   }
 

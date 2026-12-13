@@ -1,7 +1,9 @@
 "use client";
 
+import { defaultColorStocks, type ProductColorStock } from "@bismillah/shared";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { ProductColorFields } from "@/components/product-color-fields";
 import { postAdminImage } from "@/lib/admin-image";
 
 type CategoryOption = { id: string; name: string; path: string };
@@ -27,7 +29,7 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
   const [sku, setSku] = useState("");
   const [skuTouched, setSkuTouched] = useState(false);
   const [priceTaka, setPriceTaka] = useState("1500");
-  const [stock, setStock] = useState("10");
+  const [colors, setColors] = useState<ProductColorStock[]>(() => defaultColorStocks(10));
   const [status, setStatus] = useState<"draft" | "published">("published");
   const [isFeatured, setIsFeatured] = useState(false);
   const [isNew, setIsNew] = useState(false);
@@ -70,7 +72,7 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
           categoryName: newCategory.trim() || undefined,
           sku,
           priceTaka: Number(priceTaka),
-          stock: Number(stock),
+          colors,
           status,
           isFeatured,
           isNew,
@@ -119,7 +121,7 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
       setSku("");
       setSkuTouched(false);
       setPriceTaka("1500");
-      setStock("10");
+      setColors(defaultColorStocks(10));
       setStatus("published");
       setIsFeatured(false);
       setIsNew(false);
@@ -250,21 +252,6 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
 
             <label className="grid gap-2 text-sm">
               <span className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
-                Stock (on product page)
-              </span>
-              <input
-                required
-                type="number"
-                min={0}
-                step={1}
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
-                className="admin-field"
-              />
-            </label>
-
-            <label className="grid gap-2 text-sm">
-              <span className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
                 Status
               </span>
               <select
@@ -277,7 +264,10 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
               </select>
             </label>
 
-            <label className="flex items-center gap-3 self-end pb-2 text-sm">
+          </div>
+
+          <div className="flex flex-wrap items-center gap-5">
+            <label className="flex items-center gap-3 text-sm">
               <input
                 type="checkbox"
                 checked={isFeatured}
@@ -286,7 +276,7 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
               />
               Featured
             </label>
-            <label className="flex items-center gap-3 self-end pb-2 text-sm">
+            <label className="flex items-center gap-3 text-sm">
               <input
                 type="checkbox"
                 checked={isNew}
@@ -296,6 +286,8 @@ export function ProductCreateForm({ categories }: { categories: CategoryOption[]
               NEW badge
             </label>
           </div>
+
+          <ProductColorFields value={colors} onChange={setColors} />
 
           <label className="grid gap-2 text-sm">
             <span className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">

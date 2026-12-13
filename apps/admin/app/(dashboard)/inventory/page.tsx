@@ -6,6 +6,7 @@ import { AdminSearch } from "@/components/admin-search";
 import { StockEditor } from "@/components/stock-editor";
 import { requireAdmin } from "@/lib/admin-auth";
 import { adminMediaSrc, requestStoreOrigin } from "@/lib/media-url";
+import { colorFromVariant } from "@/lib/product-colors";
 
 function stockState(onHand: number) {
   if (onHand <= 0) return "out" as const;
@@ -48,6 +49,9 @@ export default async function InventoryPage({
         price: true,
         stockOnHand: true,
         stockReserved: true,
+        optionValues: {
+          select: { optionValue: { select: { value: true, option: { select: { name: true } } } } },
+        },
         product: {
           select: {
             id: true,
@@ -208,7 +212,9 @@ export default async function InventoryPage({
                         <StatePill state={state} />
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {variant.sku} · {formatPaisa(variant.price)}
+                        {variant.sku}
+                        {colorFromVariant(variant) ? ` · ${colorFromVariant(variant)}` : ""} ·{" "}
+                        {formatPaisa(variant.price)}
                       </p>
                       <p className="mt-2 text-xs tabular-nums text-[#cbbfae]">
                         <span className="text-[#f6efe4]">{variant.stockOnHand}</span> on hand

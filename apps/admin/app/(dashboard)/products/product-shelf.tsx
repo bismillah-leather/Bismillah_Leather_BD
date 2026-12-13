@@ -22,6 +22,7 @@ export type ShelfProduct = {
   priceTaka: string;
   salePriceTaka: string;
   stock: number;
+  colorCount?: number;
 };
 
 type CategoryOption = { id: string; name: string };
@@ -91,7 +92,7 @@ export function ProductShelfCard({
           isFeatured: featured,
           priceTaka: Number(priceTaka),
           salePriceTaka: salePriceTaka.trim() === "" ? null : Number(salePriceTaka),
-          stock: Number(stock),
+          ...(product.colorCount && product.colorCount > 1 ? {} : { stock: Number(stock) }),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -199,14 +200,15 @@ export function ProductShelfCard({
               />
             </label>
             <label className="grid gap-1 text-[11px] text-muted-foreground">
-              Stock (on product page)
+              {product.colorCount && product.colorCount > 1 ? "Stock (all colours)" : "Stock"}
               <input
                 type="number"
                 min={0}
                 step={1}
                 value={stock}
+                disabled={Boolean(product.colorCount && product.colorCount > 1)}
                 onChange={(e) => setStock(e.target.value)}
-                className="admin-field h-9"
+                className="admin-field h-9 disabled:opacity-60"
               />
             </label>
           </div>

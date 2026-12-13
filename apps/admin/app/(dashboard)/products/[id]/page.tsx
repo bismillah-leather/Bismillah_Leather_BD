@@ -1,11 +1,17 @@
 import { getPrisma } from "@bismillah/db";
-import { formatPaisa } from "@bismillah/shared";
+import {
+  PRODUCT_COLORS,
+  formatPaisa,
+  guessColorsFromProductName,
+  type ProductColorStock,
+} from "@bismillah/shared";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminPageHeader } from "@/components/admin-page-header";
 import { StatusSelect } from "@/components/status-select";
 import { requireAdmin } from "@/lib/admin-auth";
 import { adminMediaSrc, requestStoreOrigin } from "@/lib/media-url";
+import { colorFromVariant } from "@/lib/product-colors";
 import { NewToggle } from "../new-toggle";
 import { ProductDeleteButton } from "../product-delete-button";
 import { ProductEditForm } from "./product-edit-form";
@@ -41,18 +47,23 @@ export default async function ProductDetailPage({
         variants: {
           where: { isActive: true },
           orderBy: { createdAt: "asc" },
-          take: 5,
           select: {
+            id: true,
             sku: true,
             price: true,
             salePrice: true,
             stockOnHand: true,
             stockReserved: true,
+            optionValues: {
+              select: {
+                optionValue: { select: { value: true, option: { select: { name: true } } } },
+              },
+            },
           },
         },
         media: {
           orderBy: { sortOrder: "asc" },
-          select: { id: true, type: true, storageKey: true },
+          select: { id: true, type: true, storageKey: true, variantId: true },
         },
       },
     }),
@@ -66,12 +77,25 @@ export default async function ProductDetailPage({
   if (!product) notFound();
 
   const variant = product.variants[0];
+  const colorByVariant = new Map(
+    product.variants.map((row) => [row.id, colorFromVariant(row)] as const),
+  );
+  const savedColors: ProductColorStock[] = PRODUCT_COLORS.flatMap((color) => {
+    const row = product.variants.find((item) => colorFromVariant(item) === color.name);
+    return row ? [{ name: color.name, stock: row.stockOnHand }] : [];
+  });
+  const hasColorVariants = savedColors.length > 0;
+  const colors: ProductColorStock[] = hasColorVariants
+    ? savedColors
+    : guessColorsFromProductName(product.name, variant?.stockOnHand ?? 0);
+  const totalStock = product.variants.reduce((sum, row) => sum + row.stockOnHand, 0);
   const videoUrl = product.media.find((item) => item.type === "video")?.storageKey ?? null;
   const gallery = product.media
     .filter((item) => item.type === "image")
     .map((item) => ({
       id: item.id,
       src: adminMediaSrc(item.storageKey, origin) ?? item.storageKey,
+      color: item.variantId ? colorByVariant.get(item.variantId) ?? null : null,
     }));
   const imageUrl = gallery[0]?.src ?? null;
 
@@ -112,7 +136,7 @@ export default async function ProductDetailPage({
         </li>
         <li className="admin-metric">
           <p className="text-[10px] tracking-[0.14em] text-muted-foreground uppercase">Stock</p>
-          <p className="font-display mt-1.5 text-2xl">{variant?.stockOnHand ?? 0}</p>
+          <p className="font-display mt-1.5 text-2xl">{totalStock}</p>
         </li>
         <li className="admin-metric">
           <p className="text-[10px] tracking-[0.14em] text-muted-foreground uppercase">Sold</p>
@@ -147,6 +171,7 @@ export default async function ProductDetailPage({
             </div>
           </div>
           <ProductEditForm
+            key={product.id}
             product={{
               id: product.id,
               name: product.name,
@@ -155,7 +180,9 @@ export default async function ProductDetailPage({
               sku: variant?.sku ?? "",
               priceTaka: variant ? String(Number(variant.price) / 100) : "1500",
               salePriceTaka: variant?.salePrice != null ? String(Number(variant.salePrice) / 100) : "",
-              stock: variant?.stockOnHand ?? 0,
+              stock: totalStock,
+              colors,
+              hasColorVariants,
               isFeatured: product.isFeatured,
             }}
             categories={categories}
@@ -164,8 +191,10 @@ export default async function ProductDetailPage({
       </section>
 
       <ProductGalleryEditor
+        key={`${product.id}-gallery`}
         productId={product.id}
         productName={product.name}
+        colors={savedColors.map((row) => row.name)}
         initial={gallery}
       />
 

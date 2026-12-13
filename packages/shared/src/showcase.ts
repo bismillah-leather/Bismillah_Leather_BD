@@ -1,3 +1,5 @@
+import { normalizeProductColor, type ProductColorOption } from "./colors";
+
 export type LeatherTone = "black" | "brown" | "tan" | "cognac";
 export type ProductKind = "wallet" | "belt";
 
@@ -5,12 +7,16 @@ export type ShowcaseProduct = {
   id?: string;
   slug: string;
   image: string;
+  /** This product's own photos. Storefront gallery must not mix other products. */
+  images?: readonly string[];
   name: string;
   sku: string;
   categorySlug: string;
   pricePaisa: bigint;
   salePaisa: bigint | null;
   colors: readonly string[];
+  /** Per-colour stock and photos from admin. */
+  colorOptions?: readonly ProductColorOption[];
   tone: LeatherTone;
   kind: ProductKind;
   inStock: boolean;
@@ -352,11 +358,13 @@ export type ProductView = {
   blurb: string;
   highlights: readonly string[];
   colors: readonly string[];
+  colorOptions: readonly ProductColorOption[];
   tone: LeatherTone;
   kind: ProductKind;
   inStock: boolean;
   stockQty: number;
   image: string;
+  isNew?: boolean;
   pricePaisa: string;
   comparePaisa: string | null;
   videoUrl: string | null;
@@ -370,13 +378,44 @@ const DEFAULT_HIGHLIGHTS = [
   "Cash on delivery across Bangladesh",
 ] as const;
 
+function uniqueShots(srcs: readonly (string | undefined | null)[]): string[] {
+  const unique = [
+    ...new Set(srcs.filter((src): src is string => Boolean(src?.trim()))),
+  ];
+  return unique.length > 0 ? unique : ["/catalog/wallet-black-long.jpg"];
+}
+
+export function colorOptionsFor(product: {
+  colors: readonly string[];
+  colorOptions?: readonly ProductColorOption[];
+  stockQty?: number;
+  inStock: boolean;
+  image: string;
+  images?: readonly string[];
+}): ProductColorOption[] {
+  if (product.colorOptions?.length) return [...product.colorOptions];
+  const shared = uniqueShots(product.images?.length ? product.images : [product.image]);
+  return product.colors.map((name) => ({
+    name: (normalizeProductColor(name) ?? name) as ProductColorOption["name"],
+    stockQty: Math.max(0, product.stockQty ?? 0),
+    inStock: product.inStock,
+    images: shared,
+  }));
+}
+
+export function imagesForColor(product: ShowcaseProduct, color: string): string[] {
+  const options = colorOptionsFor(product);
+  const wanted = normalizeProductColor(color) ?? color;
+  const match = options.find((option) => option.name === wanted);
+  const shots = (match?.images ?? []).filter((src) => Boolean(src?.trim()));
+  if (shots.length > 0) return [...new Set(shots)];
+  return galleryFor(product);
+}
+
 export function galleryFor(product: ShowcaseProduct): string[] {
-  const related = SHOWCASE_PRODUCTS.filter(
-    (item) => item.kind === product.kind && item.slug !== product.slug,
-  )
-    .slice(0, 2)
-    .map((item) => item.image);
-  return [product.image, ...related];
+  const fromColors = (product.colorOptions ?? []).flatMap((option) => option.images ?? []);
+  const own = product.images?.length ? product.images : [product.image];
+  return uniqueShots([...own, ...fromColors]);
 }
 
 export function toProductView(
@@ -396,11 +435,13 @@ export function toProductView(
     blurb: product.blurb,
     highlights: product.highlights?.length ? product.highlights : DEFAULT_HIGHLIGHTS,
     colors: product.colors,
+    colorOptions: colorOptionsFor(product),
     tone: product.tone,
     kind: product.kind,
     inStock: product.inStock,
     stockQty: Math.max(0, product.stockQty ?? 0),
     image: product.image,
+    isNew: product.isNew,
     pricePaisa: (product.salePaisa ?? product.pricePaisa).toString(),
     comparePaisa: product.salePaisa ? product.pricePaisa.toString() : null,
     videoUrl,

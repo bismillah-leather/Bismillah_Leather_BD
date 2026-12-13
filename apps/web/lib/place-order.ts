@@ -1,5 +1,11 @@
 import { getPrisma, Prisma } from "@bismillah/db";
-import { divisionForDistrict, normalizeBdPhone, normalizeCouponCode } from "@bismillah/shared";
+import {
+  PRODUCT_COLOR_OPTION,
+  divisionForDistrict,
+  normalizeBdPhone,
+  normalizeCouponCode,
+  normalizeProductColor,
+} from "@bismillah/shared";
 import { forget } from "./remember";
 import { quoteCheckoutCoupon } from "./quote-coupon";
 import { epsReady, startEpsCheckout } from "./eps";
@@ -187,7 +193,6 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         variants: {
           where: { isActive: true },
           orderBy: { createdAt: "asc" },
-          take: 1,
           select: {
             id: true,
             sku: true,
@@ -195,13 +200,17 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
             salePrice: true,
             stockOnHand: true,
             stockReserved: true,
+            optionValues: {
+              select: {
+                optionValue: { select: { value: true, option: { select: { name: true } } } },
+              },
+            },
           },
         },
         media: {
           where: { type: "image" },
           orderBy: { sortOrder: "asc" },
-          take: 1,
-          select: { storageKey: true },
+          select: { storageKey: true, variantId: true },
         },
       },
     });
@@ -209,22 +218,38 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
     const priced = lines.map((line) => {
       const product = bySlug.get(line.slug);
-      const variant = product?.variants[0];
+      const wanted = normalizeProductColor(line.color) ?? line.color;
+      const colored = product?.variants.find((item) => {
+        const hit = item.optionValues.find(
+          (row) => row.optionValue.option.name === PRODUCT_COLOR_OPTION,
+        );
+        if (!hit) return false;
+        const name = normalizeProductColor(hit.optionValue.value) ?? hit.optionValue.value;
+        return name === wanted;
+      });
+      const variant = colored ?? product?.variants[0];
       if (!product || !variant) {
         throw new OrderReject("A product in your cart is no longer available.");
       }
       const free = variant.stockOnHand - variant.stockReserved;
       if (free < line.qty) {
-        throw new OrderReject(`${product.name} does not have enough stock.`);
+        throw new OrderReject(
+          `${product.name}${colored ? ` (${wanted})` : ""} does not have enough stock.`,
+        );
       }
       const unit = variant.salePrice != null && variant.salePrice > 0n ? variant.salePrice : variant.price;
+      const imageKey =
+        product.media.find((shot) => shot.variantId === variant.id)?.storageKey ??
+        product.media[0]?.storageKey ??
+        null;
       return {
         ...line,
+        color: wanted,
         productId: product.id,
         name: product.name,
         variantId: variant.id,
         sku: variant.sku,
-        imageKey: product.media[0]?.storageKey ?? null,
+        imageKey,
         unit,
         lineTotal: unit * BigInt(line.qty),
       };
